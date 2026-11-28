@@ -165,19 +165,29 @@
    basket.push({ name, price });
    renderBasket();
  }
- function prepareCheckout() {
+function prepareCheckout() {
+   if (basket.length === 0) {
+     alert("Your basket is empty!");
+     return false;
+   }
    document.getElementById("checkout-items").value = JSON.stringify(basket);
+   return true;
  }
  function renderBasket() {
    const list = document.getElementById("basket-list");
    list.innerHTML = "";
-   let total = 0;
-   basket.forEach(item => {
-     total += item.price;
+   if (basket.length === 0) {
      const li = document.createElement("li");
-     li.textContent = `${item.name} - $${item.price.toFixed(2)}`;
+     li.textContent = "Basket is empty";
      list.appendChild(li);
-   });
+   } else {
+     basket.forEach(item => {
+       const li = document.createElement("li");
+       li.textContent = `${item.name} - $${item.price.toFixed(2)}`;
+       list.appendChild(li);
+     });
+   }
+   const total = basket.reduce((sum, item) => sum + item.price, 0);
    document.getElementById("basket-total").textContent = total.toFixed(2);
    document.getElementById("checkout-total").value = total.toFixed(2);
  }
