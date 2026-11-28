@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Order Tracker | Crochet Fun Admin</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
+    .container { max-width: 1150px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    h1 { color: #059669; margin: 0; }
+    .nav-links { display: flex; gap: 14px; align-items: center; }
+    .nav-links a { text-decoration: none; font-weight: 600; color: #0f172a; padding: 7px 12px; border-radius: 8px; background: #e2e8f0; }
+    .banner-ok { background: #dcfce7; color: #166534; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; }
+    .banner-err { background: #fee2e2; color: #991b1b; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 600; }
+    .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+    input, select, button { padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { background: #059669; color: white; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #047857; }
+    table { width: 100%; border-collapse: collapse; background: white; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; vertical-align: top; font-size: 14px; }
+    th { background: #f1f5f9; font-weight: 700; }
+    .status-pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .status-Pending { background: #fef3c7; color: #92400e; }
+    .status-Packed { background: #e0f2fe; color: #075985; }
+    .status-Shipped { background: #ede9fe; color: #5b21b6; }
+    .status-Delivered { background: #dcfce7; color: #166534; }
+    .update-form { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+    .items-list { margin: 4px 0 0 0; padding-left: 16px; color: #475569; font-size: 13px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>📦 Admin Order & Delivery Tracker</h1>
+    <div class="nav-links">
+      <a href="/">← Back to Storefront</a>
+      <a href="/admin/logout" style="background: #fee2e2; color: #dc2626;">Logout</a>
+    </div>
+  </header>
+
+  {% if msg %}
+    <div class="banner-ok">✅ {{ msg }}</div>
+  {% endif %}
+  {% if err %}
+    <div class="banner-err">⚠️ {{ err }}</div>
+  {% endif %}
+
+  <form class="controls" method="GET" action="/admin/orders">
+    <input type="text" name="q" placeholder="Search order ID, customer, tracking..." value="{{ q }}">
+    <select name="status">
+      <option value="">All Delivery Statuses</option>
+      {% for s in statuses %}
+        <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">Filter Orders</button>
+    <a href="/admin/orders" style="padding: 8px 10px; color: #64748b; text-decoration: none;">Reset</a>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Order ID & Date</th>
+        <th>Customer & Delivery</th>
+        <th>Items & Total</th>
+        <th>Status</th>
+        <th>Update Delivery</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td>
+          <strong>{{ o.id }}</strong><br>
+          <span style="color: #64748b; font-size: 12px;">{{ o.created_at }}</span>
+          {% if o.tracking_number %}
+            <div style="margin-top: 6px; font-size: 12px;">Tracking: <strong>{{ o.tracking_number }}</strong></div>
+          {% endif %}
+        </td>
+        <td>
+          <strong>{{ o.customer_name or 'Guest' }}</strong>
+          {% if o.customer_email %}<br><span style="color: #475569; font-size: 12px;">{{ o.customer_email }}</span>{% endif %}
+          {% if o.shipping_address %}<div style="margin-top: 4px; color: #334155; font-size: 13px;">{{ o.shipping_address }}</div>{% endif %}
+        </td>
+        <td>
+          <strong>${{ "%.2f"|format((o.total | default(0, true)) | float) }}</strong>
+          {% if o.items %}
+            <ul class="items-list">
+              {% for item in o.items %}
+                <li>{{ item.name }} (${{ "%.2f"|format((item.price | default(0, true)) | float) }})</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </td>
+        <td>
+          <span class="status-pill status-{{ o.status | default('Pending', true) }}">{{ o.status | default('Pending', true) }}</span>
+        </td>
+        <td>
+          <form class="update-form" method="POST" action="/admin/orders/{{ o.id }}/status">
+            <select name="status">
+              {% for s in statuses %}
+                <option value="{{ s }}" {% if o.status == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+            <input type="text" name="tracking_number" placeholder="Tracking # (optional)" value="{{ o.tracking_number | default('', true) }}">
+            <button type="submit">Save Status</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="5" style="text-align: center; color: #64748b; padding: 24px;">No orders found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+</body>
+</html>
