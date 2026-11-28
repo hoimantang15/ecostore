@@ -16,7 +16,21 @@
    button:hover { background: #047857; }
    .layout { display: grid; grid-template-columns: 2.2fr 1fr; gap: 28px; }
    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
-   .card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; }
+   .card { position: relative; background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; }
+   .badge-drop {
+     position: absolute;
+     top: 24px;
+     left: 24px;
+     background: #f59e0b;
+     color: #ffffff;
+     font-size: 11px;
+     font-weight: 800;
+     letter-spacing: 0.06em;
+     padding: 4px 9px;
+     border-radius: 999px;
+     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+     z-index: 2;
+   }
    .card img { width: 100%; height: 170px; object-fit: cover; border-radius: 8px; background: #e2e8f0; }
    .badge { font-size: 12px; background: #ecfdf5; color: #059669; padding: 3px 8px; border-radius: 6px; align-self: flex-start; margin-top: 10px; font-weight: bold; }
    .price { font-size: 20px; font-weight: bold; margin: 8px 0; }
@@ -77,12 +91,15 @@
      {% for p in products %}
      {% set item_price = (p.price | default(0, true)) | float %}
      <div class="card">
+       {% if loop.index <= 3 %}
+         <span class="badge-drop">NEW DROP</span>
+       {% endif %}
        <img src="{{ p.image_url | default('', true) }}" alt="{{ p.name | default('Eco Product', true) }}">
        <span class="badge">{{ p.category | default('General', true) }}</span>
        <h3 style="margin: 8px 0 4px 0;">{{ p.name | default('Unnamed Product', true) }}</h3>
        <p style="font-size: 14px; color: #475569; flex-grow: 1;">{{ p.desc | default('', true) }}</p>
        <div class="price">${{ "%.2f"|format(item_price) }}</div>
-       <button onclick="addToBasket('{{ p.name | default('Product', true) }}', {{ item_price }})">+ Add to Basket</button>
+       <button onclick="addToBasket({{ (p.name | default('Product', true)) | tojson }}, {{ item_price }})">+ Add to Basket</button>
 
 
        <!-- ADMIN ONLY: Direct Edit & Delete Controls -->
@@ -98,7 +115,7 @@
          </details>
 
 
-         <form method="POST" action="/admin/delete/{{ p.id }}" style="margin-top: 8px;" onsubmit="return confirm('Permanently delete {{ p.name | default('this product', true) }} and its photo?');">
+         <form method="POST" action="/admin/delete/{{ p.id }}" style="margin-top: 8px;" onsubmit="return confirm('Permanently delete ' + {{ (p.name | default('this product', true)) | tojson }} + ' and its photo?');">
            <button type="submit" style="width: 100%; background: #dc2626; padding: 6px;">🗑️ Delete Product</button>
          </form>
        </div>
