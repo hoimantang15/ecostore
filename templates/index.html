@@ -46,11 +46,11 @@
  <header>
    <h1>🌿 Crochet Fun</h1>
 
-
    <!-- Admin Login / Logout Toggle -->
    <div>
      {% if is_admin %}
        <span style="background: #fef3c7; color: #92400e; padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; margin-right: 8px;">🔓 Admin Mode Active</span>
+       <a href="/admin/orders" style="background: #0284c7; color: white; padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; text-decoration: none; margin-right: 8px;">📦 Track Orders</a>
        <a href="/admin/logout" style="color: #dc2626; font-weight: 600; text-decoration: none; font-size: 14px;">Logout</a>
      {% else %}
        <form method="POST" action="/admin/login" style="display: flex; gap: 6px;">
@@ -61,7 +61,6 @@
    </div>
  </header>
 
-
  <!-- Status & Duplicate Error Banners -->
  {% if msg %}
    <div class="banner-ok">✅ {{ msg }}</div>
@@ -69,7 +68,6 @@
  {% if err %}
    <div class="banner-err">⚠️ {{ err }}</div>
  {% endif %}
-
 
  <!-- Customer Search & Category Filter -->
  <form class="controls" method="GET" action="/">
@@ -83,7 +81,6 @@
    <button type="submit">Filter</button>
    <a href="/" style="padding: 9px; color: #64748b; text-decoration: none;">Reset</a>
  </form>
-
 
  <div class="layout">
    <!-- Product Catalog -->
@@ -101,7 +98,6 @@
        <div class="price">${{ "%.2f"|format(item_price) }}</div>
        <button onclick="addToBasket({{ (p.name | default('Product', true)) | tojson }}, {{ item_price }})">+ Add to Basket</button>
 
-
        <!-- ADMIN ONLY: Direct Edit & Delete Controls -->
        {% if is_admin %}
        <div class="admin-actions">
@@ -114,7 +110,6 @@
            </form>
          </details>
 
-
          <form method="POST" action="/admin/delete/{{ p.id }}" style="margin-top: 8px;" onsubmit="return confirm('Permanently delete ' + {{ (p.name | default('this product', true)) | tojson }} + ' and its photo?');">
            <button type="submit" style="width: 100%; background: #dc2626; padding: 6px;">🗑️ Delete Product</button>
          </form>
@@ -126,7 +121,6 @@
      {% endfor %}
    </div>
 
-
    <!-- Customer Shopping Basket -->
    <div class="sidebar">
      <h2 style="margin-top: 0;">🛒 Your Basket</h2>
@@ -134,13 +128,16 @@
        <li>Basket is empty</li>
      </ul>
      <p style="font-size: 18px; font-weight: bold;">Total: $<span id="basket-total">0.00</span></p>
-     <form method="POST" action="/checkout">
+     <form method="POST" action="/checkout" onsubmit="prepareCheckout()">
+       <input type="text" name="customer_name" placeholder="Your Name" required style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
+       <input type="email" name="customer_email" placeholder="Email for updates" style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
+       <input type="text" name="shipping_address" placeholder="Delivery Address" required style="width: 100%; box-sizing: border-box; margin-bottom: 10px;">
        <input type="hidden" name="total" id="checkout-total" value="0">
+       <input type="hidden" name="items_json" id="checkout-items" value="[]">
        <button type="submit" style="width: 100%; background: #7c3aed;">Checkout with Card</button>
      </form>
    </div>
  </div>
-
 
  <!-- ADMIN ONLY: Seller Dashboard -->
  {% if is_admin %}
@@ -162,12 +159,14 @@
  {% endif %}
 </div>
 
-
 <script>
  let basket = [];
  function addToBasket(name, price) {
    basket.push({ name, price });
    renderBasket();
+ }
+ function prepareCheckout() {
+   document.getElementById("checkout-items").value = JSON.stringify(basket);
  }
  function renderBasket() {
    const list = document.getElementById("basket-list");
