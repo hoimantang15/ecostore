@@ -76,7 +76,7 @@
      <option value="">All Categories</option>
      <option value="Home" {% if cat == 'Home' %}selected{% endif %}>yarn</option>
      <option value="crochet needle" {% if cat == 'crochet needle' %}selected{% endif %}>crochet needle</option>
-     <option value="Reusable" {% if cat == 'Reusable' %}selected{% endif %}>Reusable </option>
+     <option value="Reusable" {% if cat == 'Reusable' %}selected{% endif %}>Reusable</option>
    </select>
    <button type="submit">Filter</button>
    <a href="/" style="padding: 9px; color: #64748b; text-decoration: none;">Reset</a>
@@ -89,14 +89,14 @@
      {% set item_price = (p.price | default(0, true)) | float %}
      <div class="card">
        {% if loop.index <= 3 %}
-         <span class="badge-drop">NEW DROP</span>
+         <span class="badge-drop">NEWLY DROP</span>
        {% endif %}
        <img src="{{ p.image_url | default('', true) }}" alt="{{ p.name | default('Eco Product', true) }}">
        <span class="badge">{{ p.category | default('General', true) }}</span>
        <h3 style="margin: 8px 0 4px 0;">{{ p.name | default('Unnamed Product', true) }}</h3>
        <p style="font-size: 14px; color: #475569; flex-grow: 1;">{{ p.desc | default('', true) }}</p>
        <div class="price">${{ "%.2f"|format(item_price) }}</div>
-       <button onclick="addToBasket({{ (p.name | default('Product', true)) | tojson }}, {{ item_price }})">+ Add to Basket</button>
+       <button type="button" onclick='addToBasket({{ (p.name | default("Product", true)) | tojson }}, {{ item_price }})'>+ Add to Basket</button>
 
        <!-- ADMIN ONLY: Direct Edit & Delete Controls -->
        {% if is_admin %}
@@ -123,19 +123,26 @@
 
    <!-- Customer Shopping Basket -->
    <div class="sidebar">
-     <h2 style="margin-top: 0;">🛒 Your Basket</h2>
+     <h2 style="margin-top: 0; cursor: pointer;" onclick="toggleBasketDetails()" title="Click to toggle delivery details">🛒 Your Basket</h2>
      <ul id="basket-list" style="padding-left: 18px; color: #334155;">
        <li>Basket is empty</li>
      </ul>
      <p style="font-size: 18px; font-weight: bold;">Total: $<span id="basket-total">0.00</span></p>
-     <form method="POST" action="/checkout" onsubmit="prepareCheckout()">
-       <input type="text" name="customer_name" placeholder="Your Name" required style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
-       <input type="email" name="customer_email" placeholder="Email for updates" style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
-       <input type="text" name="shipping_address" placeholder="Delivery Address" required style="width: 100%; box-sizing: border-box; margin-bottom: 10px;">
-       <input type="hidden" name="total" id="checkout-total" value="0">
-       <input type="hidden" name="items_json" id="checkout-items" value="[]">
-       <button type="submit" style="width: 100%; background: #7c3aed;">Checkout with Card</button>
-     </form>
+
+     <button type="button" id="open-delivery-btn" onclick="openDeliveryDetails()" style="width: 100%; background: #334155; margin-bottom: 10px;">
+       Enter Delivery Details
+     </button>
+
+     <div id="delivery-details" style="display: none;">
+       <form method="POST" action="/checkout" onsubmit="prepareCheckout()">
+         <input type="text" name="customer_name" placeholder="Your Name" required style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
+         <input type="email" name="customer_email" placeholder="Email for updates" style="width: 100%; box-sizing: border-box; margin-bottom: 8px;">
+         <input type="text" name="shipping_address" placeholder="Delivery Address" required style="width: 100%; box-sizing: border-box; margin-bottom: 10px;">
+         <input type="hidden" name="total" id="checkout-total" value="0">
+         <input type="hidden" name="items_json" id="checkout-items" value="[]">
+         <button type="submit" style="width: 100%; background: #7c3aed;">Checkout with Card</button>
+       </form>
+     </div>
    </div>
  </div>
 
@@ -161,35 +168,71 @@
 
 <script>
  let basket = [];
+
+ function openDeliveryDetails() {
+   const details = document.getElementById("delivery-details");
+   if (basket.length === 0) {
+     alert("Add an item to your basket first!");
+     return;
+   }
+   if (details) {
+     details.style.display = "block";
+   }
+ }
+
+ function toggleBasketDetails() {
+   const details = document.getElementById("delivery-details");
+   if (!details) return;
+   if (details.style.display === "none" || details.style.display === "") {
+     openDeliveryDetails();
+   } else {
+     details.style.display = "none";
+   }
+ }
+
  function addToBasket(name, price) {
-   basket.push({ name, price });
+   const numericPrice = Number(price) || 0;
+   basket.push({ name: String(name), price: numericPrice });
    renderBasket();
  }
-function prepareCheckout() {
+
+ function prepareCheckout() {
    if (basket.length === 0) {
      alert("Your basket is empty!");
      return false;
    }
-   document.getElementById("checkout-items").value = JSON.stringify(basket);
+   const itemsInput = document.getElementById("checkout-items");
+   if (itemsInput) {
+     itemsInput.value = JSON.stringify(basket);
+   }
    return true;
  }
+
  function renderBasket() {
    const list = document.getElementById("basket-list");
-   list.innerHTML = "";
-   if (basket.length === 0) {
-     const li = document.createElement("li");
-     li.textContent = "Basket is empty";
-     list.appendChild(li);
-   } else {
-     basket.forEach(item => {
+   const totalEl = document.getElementById("basket-total");
+   const checkoutTotalEl = document.getElementById("checkout-total");
+   const details = document.getElementById("delivery-details");
+
+   if (list) {
+     list.innerHTML = "";
+     if (basket.length === 0) {
        const li = document.createElement("li");
-       li.textContent = `${item.name} - $${item.price.toFixed(2)}`;
+       li.textContent = "Basket is empty";
        list.appendChild(li);
-     });
+       if (details) details.style.display = "none";
+     } else {
+       basket.forEach(item => {
+         const li = document.createElement("li");
+         li.textContent = `${item.name} - $${item.price.toFixed(2)}`;
+         list.appendChild(li);
+       });
+     }
    }
+
    const total = basket.reduce((sum, item) => sum + item.price, 0);
-   document.getElementById("basket-total").textContent = total.toFixed(2);
-   document.getElementById("checkout-total").value = total.toFixed(2);
+   if (totalEl) totalEl.textContent = total.toFixed(2);
+   if (checkoutTotalEl) checkoutTotalEl.value = total.toFixed(2);
  }
 </script>
 </body>

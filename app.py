@@ -2,27 +2,46 @@ import json
 import os
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import unquote, urlparse
 import stripe
 from flask import Flask, render_template, request, redirect, session, url_for
 from google.cloud import storage, firestore
 from google.api_core.exceptions import NotFound
+from werkzeug.security import generate_password_hash, check_password_hash
 
 
 app = Flask(__name__)
 # Secret key required for Flask login sessions
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "eco-workshop-secret-key")
 
-# Admin password configured via Cloud Run environment variable
+# Fallback admin password when no password hash is stored in Firestore
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+BUCKET_NAME = os.environ["BUCKET_NAME"]
 
 # Initialize Google Cloud clients
 db = firestore.Client()
-bucket = storage.Client().bucket(os.environ["BUCKET_NAME"])
+bucket = storage.Client().bucket(BUCKET_NAME)
 
 # Initialize Stripe with Test Secret Key
 stripe.api_key = os.environ.get("STRIPE_SECRET_KEY", "")
 
 DELIVERY_STATUSES = ["Pending", "Packed", "Shipped", "Delivered"]
+
+
+def verify_admin_password(plain_password: str) -> bool:
+    doc = db.collection("settings").document("admin").get()
+    if doc.exists and doc.to_dict().get("password_hash"):
+        return check_password_hash(doc.to_dict()["password_hash"], plain_password)
+    return plain_password == ADMIN_PASSWORD
+
+
+def _extract_blob_name(image_url: str) -> str:
+    parsed = urlparse(image_url)
+    path = unquote(parsed.path).lstrip("/")
+    prefix = f"{BUCKET_NAME}/"
+    if path.startswith(prefix):
+        return path[len(prefix):]
+    return path.split("/")[-1]
 
 
 # 1. STOREFRONT: Browse, Search, Filter & Conditional Admin View
@@ -55,10 +74,11 @@ def index():
     )
 
 
-# 2. ADMIN AUTHENTICATION: Login & Logout
+# 2. ADMIN AUTHENTICATION: Login, Logout & Password Change
 @app.route("/admin/login", methods=["POST"])
 def admin_login():
-    if request.form.get("password") == ADMIN_PASSWORD:
+    password = request.form.get("password", "")
+    if verify_admin_password(password):
         session["is_admin"] = True
         return redirect("/?msg=Admin+mode+unlocked")
     return redirect("/?err=Incorrect+admin+password")
@@ -68,6 +88,29 @@ def admin_login():
 def admin_logout():
     session.pop("is_admin", None)
     return redirect("/?msg=Logged+out+of+admin+mode")
+
+
+@app.route("/admin/password", methods=["POST"])
+def change_admin_password():
+    if not session.get("is_admin"):
+        return redirect("/?err=Unauthorised+access")
+
+    current_password = request.form.get("current_password", "")
+    new_password = (request.form.get("new_password") or "").strip()
+    confirm_password = (request.form.get("confirm_password") or "").strip()
+
+    if not verify_admin_password(current_password):
+        return redirect("/?err=Current+password+is+incorrect")
+    if len(new_password) < 6:
+        return redirect("/?err=New+password+must+be+at+least+6+characters")
+    if new_password != confirm_password:
+        return redirect("/?err=New+passwords+do+not+match")
+
+    db.collection("settings").document("admin").set({
+        "password_hash": generate_password_hash(new_password),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return redirect("/?msg=Admin+password+updated")
 
 
 # 3. ADMIN ONLY: Add Product (With Duplicate Prevention)
@@ -88,6 +131,10 @@ def add_product():
     unique_filename = f"{uuid.uuid4()}_{img.filename}"
     blob = bucket.blob(unique_filename)
     blob.upload_from_file(img, content_type=img.content_type)
+    try:
+        blob.make_public()
+    except Exception:
+        pass
 
     db.collection("products").add({
         "name": name,
@@ -125,7 +172,7 @@ def delete_product(product_id):
     if doc.exists:
         image_url = doc.to_dict().get("image_url", "")
         if image_url:
-            blob_name = image_url.split("/")[-1]
+            blob_name = _extract_blob_name(image_url)
             try:
                 bucket.blob(blob_name).delete()
             except NotFound:
@@ -213,7 +260,15 @@ def admin_orders():
             or q in str(o.get("customer_email", "")).lower()
             or q in str(o.get("tracking_number", "")).lower()
         ]
-
+        for o in orders:
+            raw_items = o.get("items", [])
+        if isinstance(raw_items, str):
+            try:
+                raw_items = json.loads(raw_items)
+            except Exception:
+                raw_items = []
+        o["items"] = raw_items if isinstance(raw_items, list) else []
+        
     return render_template(
         "admin_orders.html",
         orders=orders,
